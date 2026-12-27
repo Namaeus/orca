@@ -1,0 +1,37 @@
+name: tmp mac window check
+on:
+  push:
+    branches: [Jinwoo-H/tmp-mac-window-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [main, fix]
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 20
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+          cache-pnpm-store: 'false'
+      - if: matrix.build == 'main'
+        run: |
+          python3 - <<'P'
+          p='src/main/index.ts'; s=open(p).read()
+          l="  systemPreferences.registerDefaults({ ApplePersistenceIgnoreState: true })\n"
+          assert s.count(l)==1; open(p,'w').write(s.replace(l,''))
+          P
+      - run: pnpm run build:electron-vite:parallel
+      - run: 'echo "setting in bundle: $(grep -c ApplePersistenceIgnoreState out/main/index.js)"'
+      - run: bash tmpcheck/check.sh ${{ matrix.build }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.build }}
+          path: ${{ runner.temp }}/c/*.png
